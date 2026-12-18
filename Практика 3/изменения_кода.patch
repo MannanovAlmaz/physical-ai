@@ -1,0 +1,103 @@
+﻿--- /home/almaz/ap-physiclaai-3/collect_data.py.bak	2026-12-18 17:08:01.214070237 +0300
++++ /home/almaz/ap-physiclaai-3/collect_data.py	2026-12-18 17:09:13.128965766 +0300
+@@ -44,7 +44,22 @@
+ 
+         # TODO (╨г╤А╨╛╨║ 4, ╤З╨░╤Б╤В╤М 1): ╨╛╨┐╨╕╤И╨╕╤В╨╡ ╤Б╤Е╨╡╨╝╤Г observation.state, action
+         # ╨╕ observation.images.front. ╨в╨╛╤З╨╜╤Л╨╡ ╤В╤А╨╡╨▒╨╛╨▓╨░╨╜╨╕╤П ╨┐╤А╨╕╨▓╨╡╨┤╨╡╨╜╤Л ╨▓ ╤Г╤А╨╛╨║╨╡.
+-        features = ...
++        features = {
++            "observation.state": {
++                "dtype": "float32", "shape": (8,),
++                "names": ["joint_1", "joint_2", "joint_3", "joint_4",
++                          "joint_5", "joint_6", "joint_7", "gripper"],
++            },
++            "action": {
++                "dtype": "float32", "shape": (8,),
++                "names": ["action_1", "action_2", "action_3", "action_4",
++                          "action_5", "action_6", "action_7", "gripper_action"],
++            },
++            "observation.images.front": {
++                "dtype": "video", "shape": (84, 84, 3),
++                "names": ["height", "width", "channels"],
++            },
++        }
+         if features is Ellipsis:
+             raise NotImplementedError(
+                 "╨Ч╨░╨┐╨╛╨╗╨╜╨╕╤В╨╡ TODO features ╨▓ LeRobotWriter (╤Б╨╝. ╨г╤А╨╛╨║ 4)."
+@@ -72,7 +87,12 @@
+         for obs, state, action in zip(obs_arr, state_arr, act_arr, strict=True):
+             # TODO (╨г╤А╨╛╨║ 4, ╤З╨░╤Б╤В╤М 2): ╤Б╨╛╨▒╨╡╤А╨╕╤В╨╡ ╤Б╨╗╨╛╨▓╨░╤А╤М frame ╤Б ╤Б╨╛╤Б╤В╨╛╤П╨╜╨╕╨╡╨╝,
+             # ╨┤╨╡╨╣╤Б╤В╨▓╨╕╨╡╨╝, ╨╕╨╖╨╛╨▒╤А╨░╨╢╨╡╨╜╨╕╨╡╨╝ ╨╕ ╤В╨╡╨║╤Б╤В╨╛╨▓╤Л╨╝ ╨╛╨┐╨╕╤Б╨░╨╜╨╕╨╡╨╝ ╨╖╨░╨┤╨░╤З╨╕.
+-            frame = ...
++            frame = {
++                "observation.state": state.astype(np.float32),
++                "action": action.astype(np.float32),
++                "observation.images.front": obs.astype(np.uint8),
++                "task": "pick and place cube",
++            }
+             if frame is Ellipsis:
+                 raise NotImplementedError(
+                     "╨Ч╨░╨┐╨╛╨╗╨╜╨╕╤В╨╡ TODO frame ╨▓ LeRobotWriter (╤Б╨╝. ╨г╤А╨╛╨║ 4)."
+--- /home/almaz/ap-physiclaai-3/train_bc.py.bak	2026-12-18 21:07:06.968265803 +0300
++++ /home/almaz/ap-physiclaai-3/train_bc.py	2026-12-18 21:07:10.932491018 +0300
+@@ -29,9 +29,12 @@
+       5) ╤И╨░╨│ ╨╛╨┐╤В╨╕╨╝╨╕╨╖╨░╤В╨╛╤А╨░ (``optimizer.step``).
+     ╨Т╨╡╤А╨╜╨╕╤В╨╡ ╨╖╨╜╨░╤З╨╡╨╜╨╕╨╡ loss ╨║╨░╨║ ╤З╨╕╤Б╨╗╨╛ (``loss.item()``).
+     """
+-    raise NotImplementedError(
+-        "╨а╨╡╨░╨╗╨╕╨╖╤Г╨╣╤В╨╡ train_step тАФ ╨╛╨┤╨╕╨╜ ╤И╨░╨│ ╨╛╨▒╤Г╤З╨╡╨╜╨╕╤П BC (╤Б╨╝. ╨г╤А╨╛╨║ 5)."
+-    )
++    optimizer.zero_grad()
++    predicted_actions = model(obs_batch)
++    loss = nn.functional.mse_loss(predicted_actions, action_batch)
++    loss.backward()
++    optimizer.step()
++    return loss.item()
+ 
+ 
+ def parse_args():
+--- /home/almaz/ap-physiclaai-3/inference.py.bak	2026-12-18 22:37:23.439987165 +0300
++++ /home/almaz/ap-physiclaai-3/inference.py	2026-12-18 22:37:31.980388680 +0300
+@@ -69,9 +69,25 @@
+     ╨Х╤Б╨╗╨╕ ╤Н╨┐╨╕╨╖╨╛╨┤ ╨╜╨╡ ╨╖╨░╨▓╨╡╤А╤И╨╕╨╗╤Б╤П ╨╖╨░ ``env.episode_length`` ╤И╨░╨│╨╛╨▓ тАФ ╨▓╨╡╤А╨╜╨╕╤В╨╡
+     ``(False, env.episode_length)``.
+     """
+-    raise NotImplementedError(
+-        "╨а╨╡╨░╨╗╨╕╨╖╤Г╨╣╤В╨╡ ╤Ж╨╕╨║╨╗ closed-loop ╨╕╨╜╤Д╨╡╤А╨╡╨╜╤Б╨░ BC-╨╝╨╛╨┤╨╡╨╗╨╕ (╤Б╨╝. ╨г╤А╨╛╨║ 6)."
+-    )
++    obs = env.reset(seed=seed)
++
++    for step in range(env.episode_length):
++        obs_tensor = (
++            torch.from_numpy(obs)
++            .permute(2, 0, 1)
++            .unsqueeze(0)
++            .to(device=device, dtype=torch.float32)
++            .div(255.0)
++        )
++
++        with torch.no_grad():
++            action = policy(obs_tensor).squeeze(0).cpu().numpy()
++
++        obs, success, done = env.step(action)
++        if done:
++            return success, step + 1
++
++    return False, env.episode_length
+ 
+ 
+ def run_episode_rl(env, policy, device, seed):
+--- /home/almaz/ap-physiclaai-3/teleop.py.bak	2026-12-18 16:34:54.087557971 +0300
++++ /home/almaz/ap-physiclaai-3/teleop.py	2026-12-18 16:44:28.799350087 +0300
+@@ -62,9 +62,9 @@
+         elif key == 262:  # Right
+             self.action[1] = -self._step
+         elif key == 266:  # PageUp
+-            self.action[2] = self._step
++            self.action[3] = self._step
+         elif key == 267:  # PageDown
+-            self.action[2] = -self._step
++            self.action[3] = -self._step
+         elif key == 32:   # Space тАФ toggle gripper
+             self.gripper_open = not self.gripper_open
+         elif key == 257:  # Enter тАФ save
